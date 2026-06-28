@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOVELLNO 導入シミュレーター</title>
+<script>
+// Chart.js をインラインで埋め込み（オフライン対応）
+// 軽量版CDN代替として、必要な機能のみ自前実装
+</script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #F8F7F5;
+  --surface: #FFFFFF;
+  --border: rgba(0,0,0,0.10);
+  --border-strong: rgba(0,0,0,0.20);
+  --text: #1A1A1A;
+  --text-muted: #6B6B6B;
+  --accent: #4A3EC8;
+  --accent-light: #EEEDFE;
+  --accent-dark: #3C3489;
+  --up: #0F6E56;
+  --up-bg: #E1F5EE;
+  --radius: 10px;
+  --radius-sm: 6px;
+}
+body { font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+header { background: var(--surface); border-bottom: 0.5px solid var(--border); padding: 0 24px; display: flex; align-items: center; gap: 16px; height: 56px; position: sticky; top: 0; z-index: 100; }
+.logo { font-size: 15px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
+.logo-sub { font-size: 12px; color: var(--text-muted); }
+
+.container { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+
+.tabs { display: flex; gap: 0; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 24px; }
+.tab-btn { flex: 1; padding: 12px 8px; font-size: 14px; font-weight: 500; cursor: pointer; background: none; border: none; color: var(--text-muted); border-right: 0.5px solid var(--border); transition: background 0.15s, color 0.15s; }
+.tab-btn:last-child { border-right: none; }
+.tab-btn.active { background: var(--accent); color: #fff; }
+.tab-btn:hover:not(.active) { background: var(--accent-light); color: var(--accent); }
+
+.section { display: none; }
+.section.active { display: block; }
+
+.usage-note { background: var(--accent-light); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; color: var(--accent-dark); margin-bottom: 20px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+@media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+
+.card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
+.card-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); text-transform: uppercase; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 0.5px solid var(--border); }
+
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+.field input[type=number] { width: 100%; padding: 8px 10px; font-size: 15px; border: 0.5px solid var(--border-strong); border-radius: var(--radius-sm); background: #FAFAF9; color: var(--text); outline: none; transition: border-color 0.15s; }
+.field input[type=number]:focus { border-color: var(--accent); background: #fff; }
+.field .auto-val { font-size: 16px; font-weight: 600; color: var(--text); padding: 6px 0; }
+
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 480px) { .metrics { grid-template-columns: 1fr; } }
+.metric { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.metric .m-label { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; font-weight: 500; }
+.metric .m-value { font-size: 22px; font-weight: 700; }
+.metric .m-value.up { color: var(--up); }
+.metric .m-value.accent { color: var(--accent); }
+
+.result-banner { background: var(--accent); border-radius: var(--radius); padding: 14px 20px; text-align: center; font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 20px; letter-spacing: 0.02em; }
+
+.chart-section { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
+.chart-title { font-size: 12px; color: var(--text-muted); margin-bottom: 14px; font-weight: 500; }
+.chart-legend { display: flex; gap: 20px; margin-bottom: 12px; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+canvas { width: 100%; }
+
+.subgrid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.subgrid3 label { font-size: 11px; }
+.pct-badge { display: inline-block; padding: 3px 8px; border-radius: 20px; font-size: 13px; font-weight: 600; margin-top: 4px; }
+.pct-ok { background: var(--up-bg); color: var(--up); }
+.pct-ng { background: #FCEBEB; color: #A32D2D; }
+
+.cost-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cost-table th { background: #EEEDFE; color: var(--accent-dark); padding: 8px 10px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); }
+.cost-table td { padding: 7px 10px; border-bottom: 0.5px solid var(--border); }
+.cost-table tr:last-child td { border-bottom: none; }
+.cost-table tr:nth-child(even) td { background: #FAFAF9; }
+
+.section-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--text-muted); text-transform: uppercase; margin: 20px 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="logo">NOVELLNO</div>
+    <div class="logo-sub">導入シミュレーター</div>
+  </div>
+</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('treat')">トリートメント</button>
+    <button class="tab-btn" onclick="switchTab('matsu')">松竹梅メニュー</button>
+    <button class="tab-btn" onclick="switchTab('hanpa')">店販</button>
+    <button class="tab-btn" onclick="switchTab('cost')">コスト表</button>
+  </div>
+
+  <!-- ===== トリートメント ===== -->
+  <div class="section active" id="sec-treat">
+    <div class="usage-note">① 導入前の数値を入力　→　② 導入後の目標を入力　→　③ 結果を自動確認</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">① 導入前（現状）</div>
+        <div class="field"><label>月間総客数</label><input type="number" id="t-total" value="300" oninput="calcTreat()"></div>
+        <div class="field"><label>トリートメント客数</label><input type="number" id="t-cur-c" value="60" oninput="calcTreat()"></div>
+        <div class="field"><label>トリートメント単価（円）</label><input type="number" id="t-cur-p" value="3000" oninput="calcTreat()"></div>
+        <div class="field"><label>比率（自動）</label><div class="auto-val" id="t-cur-ratio">20%</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="t-cur-sales">180,000円</div></div>
+        <div class="field"><label>年間売上（自動）</label><div class="auto-val" id="t-cur-ysales">2,160,000円</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">② 導入後（目標）</div>
+        <div class="field"><label>NOVELLNOトリートメント 目標客数</label><input type="number" id="t-nov-c" value="50" oninput="calcTreat()"></div>
+        <div class="field"><label>NOVELLNOトリートメント 単価（円）</label><input type="number" id="t-nov-p" value="5000" oninput="calcTreat()"></div>
+        <div class="field"><label>NOVELLNO＋店販 目標客数</label><input type="number" id="t-han-c" value="10" oninput="calcTreat()"></div>
+        <div class="field"><label>NOVELLNO＋店販 単価（円）</label><input type="number" id="t-han-p" value="18200" oninput="calcTreat()"></div>
+        <div class="field"><label>目標客数合計（自動）</label><div class="auto-val" id="t-new-total">60名</div></div>
+        <div class="field"><label>平均単価（自動）</label><div class="auto-val" id="t-new-avg">7,200円</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="t-new-sales">432,000円</div></div>
+      </div>
+    </div>
+    <div class="section-label">③ シミュレーション結果</div>
+    <div class="metrics">
+      <div class="metric"><div class="m-label">月間売上増加額</div><div class="m-value up" id="t-m-diff">+252,000円</div></div>
+      <div class="metric"><div class="m-label">年間売上増加額</div><div class="m-value up" id="t-y-diff">+3,024,000円</div></div>
+      <div class="metric"><div class="m-label">売上UP率</div><div class="m-value accent" id="t-up-rate">140%</div></div>
+    </div>
+    <div class="result-banner" id="t-banner">年間 3,024,000円 の売上増加が見込めます！</div>
+    <div class="chart-section">
+      <div class="chart-title">④ 月間・年間売上比較</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#B4B2A9"></div>導入前</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4A3EC8"></div>導入後</div>
+      </div>
+      <canvas id="t-chart" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- ===== 松竹梅 ===== -->
+  <div class="section" id="sec-matsu">
+    <div class="usage-note">① 導入前の数値を入力　→　② 導入後の目標を入力　→　③ 結果を自動確認</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">① 導入前</div>
+        <div class="field"><label>月間総客数</label><input type="number" id="m-total" value="150" oninput="calcMatsu()"></div>
+        <div class="field"><label>トリートメント客数</label><input type="number" id="m-cur-c" value="45" oninput="calcMatsu()"></div>
+        <div class="subgrid3">
+          <div class="field"><label>梅 単価（円）</label><input type="number" id="m-cp1" value="1000" oninput="calcMatsu()"></div>
+          <div class="field"><label>竹 単価（円）</label><input type="number" id="m-cp2" value="3000" oninput="calcMatsu()"></div>
+          <div class="field"><label>松 単価（円）</label><input type="number" id="m-cp3" value="5000" oninput="calcMatsu()"></div>
+        </div>
+        <div class="subgrid3">
+          <div class="field"><label>梅 選択率（%）</label><input type="number" id="m-cr1" value="10" oninput="calcMatsu()"></div>
+          <div class="field"><label>竹 選択率（%）</label><input type="number" id="m-cr2" value="80" oninput="calcMatsu()"></div>
+          <div class="field"><label>松 選択率（%）</label><input type="number" id="m-cr3" value="10" oninput="calcMatsu()"></div>
+        </div>
+        <div class="field"><label>選択率合計</label><span class="pct-badge pct-ok" id="m-cr-total">100%</span></div>
+        <div class="field"><label>平均単価（自動）</label><div class="auto-val" id="m-cur-avg">3,000円</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="m-cur-sales">135,000円</div></div>
+        <div class="field"><label>年間売上（自動）</label><div class="auto-val" id="m-cur-ysales">1,620,000円</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">② 導入後</div>
+        <div class="field"><label>トリートメント客数</label><div class="auto-val" id="m-new-c-disp">45名</div></div>
+        <div class="subgrid3">
+          <div class="field"><label>梅 単価（円）</label><input type="number" id="m-np1" value="2000" oninput="calcMatsu()"></div>
+          <div class="field"><label>竹 単価（円）</label><input type="number" id="m-np2" value="5000" oninput="calcMatsu()"></div>
+          <div class="field"><label>松 単価（円）</label><input type="number" id="m-np3" value="18200" oninput="calcMatsu()"></div>
+        </div>
+        <div class="subgrid3">
+          <div class="field"><label>梅 選択率（%）</label><input type="number" id="m-nr1" value="10" oninput="calcMatsu()"></div>
+          <div class="field"><label>竹 選択率（%）</label><input type="number" id="m-nr2" value="80" oninput="calcMatsu()"></div>
+          <div class="field"><label>松 選択率（%）</label><input type="number" id="m-nr3" value="10" oninput="calcMatsu()"></div>
+        </div>
+        <div class="field"><label>選択率合計</label><span class="pct-badge pct-ok" id="m-nr-total">100%</span></div>
+        <div class="field"><label>平均単価（自動）</label><div class="auto-val" id="m-new-avg">6,020円</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="m-new-sales">270,900円</div></div>
+        <div class="field"><label>年間売上（自動）</label><div class="auto-val" id="m-new-ysales">3,250,800円</div></div>
+      </div>
+    </div>
+    <div class="section-label">③ シミュレーション結果</div>
+    <div class="metrics">
+      <div class="metric"><div class="m-label">月間売上増加額</div><div class="m-value up" id="m-m-diff">+135,900円</div></div>
+      <div class="metric"><div class="m-label">年間売上増加額</div><div class="m-value up" id="m-y-diff">+1,630,800円</div></div>
+      <div class="metric"><div class="m-label">売上UP率</div><div class="m-value accent" id="m-up-rate">101%</div></div>
+    </div>
+    <div class="result-banner" id="m-banner">年間 1,630,800円 の売上増加が見込めます！</div>
+    <div class="chart-section">
+      <div class="chart-title">④ 月間・年間売上比較</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#B4B2A9"></div>導入前</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4A3EC8"></div>導入後</div>
+      </div>
+      <canvas id="m-chart" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- ===== 店販 ===== -->
+  <div class="section" id="sec-hanpa">
+    <div class="usage-note">① 導入前の数値を入力　→　② 導入後の目標を入力　→　③ 結果を自動確認</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">① 導入前</div>
+        <div class="field"><label>月間総客数</label><input type="number" id="h-total" value="500" oninput="calcHanpa()"></div>
+        <div class="field"><label>店販購入客数</label><input type="number" id="h-cur-c" value="20" oninput="calcHanpa()"></div>
+        <div class="field"><label>店販平均単価（円）</label><input type="number" id="h-cur-p" value="3000" oninput="calcHanpa()"></div>
+        <div class="field"><label>店販比率（自動）</label><div class="auto-val" id="h-cur-ratio">4%</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="h-cur-sales">60,000円</div></div>
+        <div class="field"><label>年間売上（自動）</label><div class="auto-val" id="h-cur-ysales">720,000円</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">② 導入後（目標）</div>
+        <div class="field"><label>店販購入客数</label><input type="number" id="h-new-c" value="30" oninput="calcHanpa()"></div>
+        <div class="field"><label>店販平均単価（円）</label><input type="number" id="h-new-p" value="5000" oninput="calcHanpa()"></div>
+        <div class="field"><label>店販比率（自動）</label><div class="auto-val" id="h-new-ratio">6%</div></div>
+        <div class="field"><label>月間売上（自動）</label><div class="auto-val" id="h-new-sales">150,000円</div></div>
+        <div class="field"><label>年間売上（自動）</label><div class="auto-val" id="h-new-ysales">1,800,000円</div></div>
+      </div>
+    </div>
+    <div class="section-label">③ シミュレーション結果</div>
+    <div class="metrics">
+      <div class="metric"><div class="m-label">購入客増加数</div><div class="m-value up" id="h-c-diff">+10名</div></div>
+      <div class="metric"><div class="m-label">年間売上増加額</div><div class="m-value up" id="h-y-diff">+1,080,000円</div></div>
+      <div class="metric"><div class="m-label">売上UP率</div><div class="m-value accent" id="h-up-rate">150%</div></div>
+    </div>
+    <div class="result-banner" id="h-banner">年間 1,080,000円 の売上増加が見込めます！</div>
+    <div class="chart-section">
+      <div class="chart-title">④ 月間・年間売上比較</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#B4B2A9"></div>導入前</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4A3EC8"></div>導入後</div>
+      </div>
+      <canvas id="h-chart" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- ===== コスト表 ===== -->
+  <div class="section" id="sec-cost">
+    <div class="usage-note">NOVELLNOトリートメント・コスメストレート・カラーの原価一覧</div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">商品単価マスタ（BS価格）</div>
+      <table class="cost-table">
+        <thead><tr><th>商品名</th><th>容量</th><th>BS価格</th><th>1ml/g 単価</th></tr></thead>
+        <tbody>
+          <tr><td>シャンプー</td><td>580ml</td><td>¥2,860</td><td>¥5</td></tr>
+          <tr><td>1st/5th エマルジョン</td><td>550ml</td><td>¥5,500</td><td>¥10</td></tr>
+          <tr><td>2nd ローション</td><td>500ml</td><td>¥2,700</td><td>¥5</td></tr>
+          <tr><td>3rd クリーム</td><td>550g</td><td>¥4,000</td><td>¥7</td></tr>
+          <tr><td>4th クリーム</td><td>550g</td><td>¥4,000</td><td>¥7</td></tr>
+          <tr><td>プロテクションオイル</td><td>50ml</td><td>¥1,650</td><td>¥33</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">NOVELLNOトリートメント ベーシック — 原価（円）</div>
+      <table class="cost-table">
+        <thead><tr><th>髪の長さ</th><th>シャンプー</th><th>エマルジョン</th><th>ローション</th><th>3rdクリーム</th><th>4thクリーム</th><th>オイル</th><th>合計</th></tr></thead>
+        <tbody>
+          <tr><td>ショート</td><td>¥15</td><td>¥120</td><td>¥50</td><td>¥63</td><td>¥63</td><td>¥7</td><td><strong>¥333</strong></td></tr>
+          <tr><td>ミディアム</td><td>¥30</td><td>¥180</td><td>¥75</td><td>¥84</td><td>¥84</td><td>¥13</td><td><strong>¥481</strong></td></tr>
+          <tr><td>ロング</td><td>¥45</td><td>¥240</td><td>¥100</td><td>¥105</td><td>¥105</td><td>¥13</td><td><strong>¥638</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">NOVELLNOトリートメント ハイダメージ — 原価（円）</div>
+      <table class="cost-table">
+        <thead><tr><th>髪の長さ</th><th>シャンプー</th><th>エマルジョン</th><th>ローション</th><th>3rdクリーム</th><th>4thクリーム</th><th>オイル</th><th>合計</th></tr></thead>
+        <tbody>
+          <tr><td>ショート</td><td>¥15</td><td>¥120</td><td>¥50</td><td>¥84</td><td>¥84</td><td>¥7</td><td><strong>¥375</strong></td></tr>
+          <tr><td>ミディアム</td><td>¥30</td><td>¥180</td><td>¥75</td><td>¥126</td><td>¥126</td><td>¥13</td><td><strong>¥565</strong></td></tr>
+          <tr><td>ロング</td><td>¥45</td><td>¥240</td><td>¥100</td><td>¥168</td><td>¥168</td><td>¥13</td><td><strong>¥764</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">カラー 前処理 ベーシック — 原価（円）</div>
+      <table class="cost-table">
+        <thead><tr><th>髪の長さ</th><th>シャンプー</th><th>エマルジョン</th><th>ローション</th><th>合計</th></tr></thead>
+        <tbody>
+          <tr><td>ショート</td><td>¥15</td><td>¥60</td><td>¥25</td><td><strong>¥100</strong></td></tr>
+          <tr><td>ミディアム</td><td>¥30</td><td>¥90</td><td>¥40</td><td><strong>¥160</strong></td></tr>
+          <tr><td>ロング</td><td>¥45</td><td>¥120</td><td>¥50</td><td><strong>¥215</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">コスメストレート 中間処理＋アフトリ ベーシック — 原価（円）</div>
+      <table class="cost-table">
+        <thead><tr><th>髪の長さ</th><th>合計</th></tr></thead>
+        <tbody>
+          <tr><td>ショート</td><td><strong>¥424</strong></td></tr>
+          <tr><td>ミディアム</td><td><strong>¥623</strong></td></tr>
+          <tr><td>ロング</td><td><strong>¥826</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Chart.js CDN → オフライン時は描画スキップ -->
+<script>
+// ---- ユーティリティ ----
+const g = id => parseFloat(document.getElementById(id).value) || 0;
+const s = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
+const fmt = v => Math.round(v).toLocaleString('ja-JP');
+
+// ---- タブ切替 ----
+function switchTab(id) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', ['treat','matsu','hanpa','cost'][i]===id));
+  document.querySelectorAll('.section').forEach(sc => sc.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('active');
+  if(id==='treat') drawChart('t');
+  if(id==='matsu') drawChart('m');
+  if(id==='hanpa') drawChart('h');
+}
+
+// ---- グラフ描画（Canvas 2D 自前） ----
+const charts = {};
+function drawChart(prefix) {
+  const canvasId = prefix+'-chart';
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 600;
+  canvas.width = W * devicePixelRatio;
+  canvas.height = 240 * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  const w = W, h = 240;
+
+  let before, after;
+  if(prefix==='t') { before=g('t-cur-c')*g('t-cur-p'); after=g('t-nov-c')*g('t-nov-p')+g('t-han-c')*g('t-han-p'); }
+  if(prefix==='m') { const c=g('m-cur-c'); before=c*(g('m-cp1')*g('m-cr1')+g('m-cp2')*g('m-cr2')+g('m-cp3')*g('m-cr3'))/100; after=c*(g('m-np1')*g('m-nr1')+g('m-np2')*g('m-nr2')+g('m-np3')*g('m-nr3'))/100; }
+  if(prefix==='h') { before=g('h-cur-c')*g('h-cur-p'); after=g('h-new-c')*g('h-new-p'); }
+
+  ctx.clearRect(0,0,w,h);
+  const pad = {l:70,r:20,t:20,b:60};
+  const cw=w-pad.l-pad.r, ch=h-pad.t-pad.b;
+  const maxVal = Math.max(before,after,1)*1.2;
+
+  // Y軸グリッド
+  ctx.strokeStyle='rgba(0,0,0,0.06)'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++) {
+    const y=pad.t+ch*(1-i/4);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(pad.l+cw,y); ctx.stroke();
+    ctx.fillStyle='#6B6B6B'; ctx.font='11px sans-serif'; ctx.textAlign='right';
+    ctx.fillText(fmt(maxVal*i/4)+'円', pad.l-6, y+4);
+  }
+
+  // バー
+  const barW=60, gap=80, totalW=(barW+gap)*2-gap;
+  const startX=pad.l+(cw-totalW)/2;
+  const pairs=[['導入前',before,'#B4B2A9'],['導入後',after,'#4A3EC8']];
+  pairs.forEach(([label,val,color],i) => {
+    const x=startX+i*(barW+gap);
+    const bh=ch*(val/maxVal);
+    const y=pad.t+ch-bh;
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x,y,barW,bh,4) : ctx.rect(x,y,barW,bh);
+    ctx.fill();
+    ctx.fillStyle='#1A1A1A'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(fmt(val)+'円', x+barW/2, y-6);
+    ctx.fillStyle='#6B6B6B'; ctx.font='12px sans-serif';
+    ctx.fillText(label, x+barW/2, pad.t+ch+20);
+  });
+}
+
+// ---- トリートメント計算 ----
+function calcTreat() {
+  const total=g('t-total'), curC=g('t-cur-c'), curP=g('t-cur-p');
+  const novC=g('t-nov-c'), novP=g('t-nov-p'), hanC=g('t-han-c'), hanP=g('t-han-p');
+  const curRatio=total>0?Math.round(curC/total*100):0;
+  const curSales=curC*curP;
+  s('t-cur-ratio',curRatio+'%');
+  s('t-cur-sales',fmt(curSales)+'円');
+  s('t-cur-ysales',fmt(curSales*12)+'円');
+  const newTotal=novC+hanC;
+  const newAvg=newTotal>0?Math.round((novC*novP+hanC*hanP)/newTotal):0;
+  const newSales=novC*novP+hanC*hanP;
+  s('t-new-total',fmt(newTotal)+'名');
+  s('t-new-avg',fmt(newAvg)+'円');
+  s('t-new-sales',fmt(newSales)+'円');
+  const mDiff=newSales-curSales, yDiff=mDiff*12;
+  const upRate=curSales>0?Math.round((newSales-curSales)/curSales*100):0;
+  s('t-m-diff','+'+ fmt(mDiff)+'円');
+  s('t-y-diff','+'+fmt(yDiff)+'円');
+  s('t-up-rate',upRate+'%');
+  s('t-banner','年間 '+fmt(yDiff)+'円 の売上増加が見込めます！');
+  drawChart('t');
+}
+
+// ---- 松竹梅計算 ----
+function calcMatsu() {
+  const curC=g('m-cur-c');
+  const cp1=g('m-cp1'),cp2=g('m-cp2'),cp3=g('m-cp3');
+  const cr1=g('m-cr1'),cr2=g('m-cr2'),cr3=g('m-cr3');
+  const np1=g('m-np1'),np2=g('m-np2'),np3=g('m-np3');
+  const nr1=g('m-nr1'),nr2=g('m-nr2'),nr3=g('m-nr3');
+  const crTotal=cr1+cr2+cr3, nrTotal=nr1+nr2+nr3;
+  const crEl=document.getElementById('m-cr-total');
+  const nrEl=document.getElementById('m-nr-total');
+  if(crEl){ crEl.textContent=crTotal+'%'; crEl.className='pct-badge '+(crTotal===100?'pct-ok':'pct-ng'); }
+  if(nrEl){ nrEl.textContent=nrTotal+'%'; nrEl.className='pct-badge '+(nrTotal===100?'pct-ok':'pct-ng'); }
+  s('m-new-c-disp',curC+'名');
+  const curAvg=(cp1*cr1+cp2*cr2+cp3*cr3)/100;
+  const newAvg=(np1*nr1+np2*nr2+np3*nr3)/100;
+  const curSales=curC*curAvg, newSales=curC*newAvg;
+  s('m-cur-avg',fmt(curAvg)+'円');
+  s('m-new-avg',fmt(newAvg)+'円');
+  s('m-cur-sales',fmt(curSales)+'円');
+  s('m-cur-ysales',fmt(curSales*12)+'円');
+  s('m-new-sales',fmt(newSales)+'円');
+  s('m-new-ysales',fmt(newSales*12)+'円');
+  const mDiff=newSales-curSales, yDiff=mDiff*12;
+  const upRate=curSales>0?Math.round((newSales-curSales)/curSales*100):0;
+  s('m-m-diff','+'+fmt(mDiff)+'円');
+  s('m-y-diff','+'+fmt(yDiff)+'円');
+  s('m-up-rate',upRate+'%');
+  s('m-banner','年間 '+fmt(yDiff)+'円 の売上増加が見込めます！');
+  drawChart('m');
+}
+
+// ---- 店販計算 ----
+function calcHanpa() {
+  const total=g('h-total'), curC=g('h-cur-c'), curP=g('h-cur-p'), newC=g('h-new-c'), newP=g('h-new-p');
+  const curRatio=total>0?Math.round(curC/total*100):0;
+  const newRatio=total>0?Math.round(newC/total*100):0;
+  const curSales=curC*curP, newSales=newC*newP;
+  s('h-cur-ratio',curRatio+'%');
+  s('h-new-ratio',newRatio+'%');
+  s('h-cur-sales',fmt(curSales)+'円');
+  s('h-cur-ysales',fmt(curSales*12)+'円');
+  s('h-new-sales',fmt(newSales)+'円');
+  s('h-new-ysales',fmt(newSales*12)+'円');
+  const cDiff=newC-curC, yDiff=(newSales-curSales)*12;
+  const upRate=curSales>0?Math.round((newSales-curSales)/curSales*100):0;
+  s('h-c-diff',(cDiff>=0?'+':'')+cDiff+'名');
+  s('h-y-diff','+'+fmt(yDiff)+'円');
+  s('h-up-rate',upRate+'%');
+  s('h-banner','年間 '+fmt(yDiff)+'円 の売上増加が見込めます！');
+  drawChart('h');
+}
+
+// ---- 初期化 ----
+window.addEventListener('load', () => {
+  calcTreat(); calcMatsu(); calcHanpa();
+  setTimeout(()=>drawChart('t'),50);
+});
+window.addEventListener('resize', () => {
+  const active = document.querySelector('.section.active');
+  if(!active) return;
+  if(active.id==='sec-treat') drawChart('t');
+  if(active.id==='sec-matsu') drawChart('m');
+  if(active.id==='sec-hanpa') drawChart('h');
+});
+</script>
+</body>
+</html>
